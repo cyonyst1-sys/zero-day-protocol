@@ -838,14 +838,17 @@ function routeKey(k,v,e){
   if(k==='left'||k==='right'||k==='up'||k==='down'||k==='aimL'||k==='aimR'){ keys[k]=v; if(e)e.preventDefault(); }
   if(k==='jack'&&v) driveAct();
 }
+var KEY_CODES={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',KeyE:'e',KeyQ:'q',KeyZ:'z',KeyX:'x'};
+function keyName(e){ var k=e.key||''; if(k.length===1) k=k.toLowerCase(); if(!/^(Arrow|Enter)/.test(k)&&!/^[a-z0-9,.=+\-]$/.test(k)&&KEY_CODES[e.code]) k=KEY_CODES[e.code]; return k; }
+window.addEventListener('blur',function(){ keys.left=keys.right=keys.up=keys.down=keys.aimL=keys.aimR=false; });
 window.addEventListener('keydown',function(e){
   var m={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',e:'jack',E:'jack',',':'aimL','.':'aimR',q:'aimL',Enter:'jack','=':'zin','+':'zin','-':'zout',z:'zin',x:'zout'};
   if(e.target&&e.target.tagName==='INPUT') return;
-  if(m[e.key]) routeKey(m[e.key],true,e);
+  var k=keyName(e); if(m[k]) routeKey(m[k],true,e);
 });
 window.addEventListener('keyup',function(e){
   var m={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',',':'aimL','.':'aimR',q:'aimL'};
-  if(m[e.key]) routeKey(m[e.key],false,e);
+  var k=keyName(e); if(m[k]) routeKey(m[k],false,e);
 });
 // aim the cone with the mouse (stands in for the Cardputer's tilt sensor).
 // screen delta -> world delta via inverse isometric, so the beam points where you point.
