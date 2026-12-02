@@ -2495,22 +2495,69 @@ function drawProp(S,x,y,ch,z){ var t=performance.now()/1000, b, px=Math.max(1,z)
     else { ctx.moveTo(mid[0],mid[1]+3*z); ctx.lineTo(mid[0]-3*z,mid[1]-2*z); ctx.lineTo(mid[0]+3*z,mid[1]-2*z); }
     ctx.closePath(); ctx.fill(); ctx.restore(); }
 }
-function infilRender(){
-  ctx.clearRect(0,0,VW,VH); ctx.fillStyle='#06060e'; ctx.fillRect(0,0,VW,VH);
+/* ===== NEON INDIGO: every interior is graded to one look - dark indigo surfaces, cyan and violet rim light, a soft bloom =====
+   The rooms are still built from the same boxes. While a room is being drawn, every colour that is set passes through neonRGB(),
+   so several hundred hand-picked colours all land in the same palette without being rewritten one by one. */
+var NEON_ON=false, _neonC={}, _neonA={}, _neonN=0, _bloomC=null;
+function neonHue(p,q,t){ if(t<0) t+=1; if(t>1) t-=1; if(t<1/6) return p+(q-p)*6*t; if(t<1/2) return q; if(t<2/3) return p+(q-p)*(2/3-t)*6; return p; }
+function neonOut(h,s,l){ h=((h%360)+360)%360/360; s=clamp(s,0,1); l=clamp(l,0,1); var q=l<0.5?l*(1+s):l+s-l*s, p=2*l-q;
+  return [Math.round(neonHue(p,q,h+1/3)*255),Math.round(neonHue(p,q,h)*255),Math.round(neonHue(p,q,h-1/3)*255)]; }
+function neonRGB(r,g,b,add){ var R=r/255, G=g/255, B=b/255, mx=Math.max(R,G,B), mn=Math.min(R,G,B), l=(mx+mn)/2, d=mx-mn, s=0, h=0;
+  if(d>0.0001){ s=l>0.5?d/(2-mx-mn):d/(mx+mn); h=mx===R?((G-B)/d+(G<B?6:0)):mx===G?((B-R)/d+2):((R-G)/d+4); h*=60; }
+  var warm=h<75||h>=345;
+  if(add){                                                    // light added to the picture: warm lamps turn violet, the rest stays
+    if(s>0.2&&warm) return neonOut(262,Math.min(1,s+0.1),l);
+    if(s<=0.2) return neonOut(232,0.45,l);
+    return [r|0,g|0,b|0]; }
+  if(l<0.035) return neonOut(240,0.5,l);                                                     // ink stays ink
+  if(warm&&s>=0.9&&l>=0.45&&h>=34&&h<=62) return [r|0,g|0,b|0];                               // true amber lamps and read-outs keep their colour
+  if(warm&&s>=0.8&&l>=0.45&&(h<14||h>=345)) return neonOut(336,1,l);                          // pure red lamps go hot pink
+  if(h>=290&&h<345&&s>=0.35) return neonOut(h,Math.min(1,s*1.1),l);                           // magenta and pink are already neon
+  if(h>=165&&h<290&&s>=0.5) return neonOut(h,Math.min(1,s*1.1+0.05),l);                       // cyan, blue and violet light
+  if(h>=75&&h<165&&s>=0.55&&l>=0.33) return neonOut(150+(h-75)*0.22,s,l);                     // lit green screens lean toward teal
+  if(warm&&s>=0.5) return neonOut(264,Math.min(0.62,s*0.7),0.035+l*0.5);                      // orange, wood and rust become violet-lit surfaces
+  var L=0.085+0.44*Math.pow(l,1.5), hh=s>0.15?(h>=75&&h<165?205:(warm?250:h*0.3+238*0.7)):238;   // everything plain: dark indigo, paler only where it was near white
+  return neonOut(hh,L<0.4?0.56:0.56-(L-0.4)*0.6,L); }
+function neonCss(v,add){ var C=add?_neonA:_neonC, o=C[v], r, g, b, a=null, m, h, n; if(o!==undefined) return o;
+  if(v.charAt(0)==='#'){ h=v.slice(1); if(h.length===3) h=h.charAt(0)+h.charAt(0)+h.charAt(1)+h.charAt(1)+h.charAt(2)+h.charAt(2);
+    if(h.length===8){ a=parseInt(h.slice(6),16)/255; h=h.slice(0,6); } if(h.length!==6){ C[v]=v; return v; } n=parseInt(h,16); r=(n>>16)&255; g=(n>>8)&255; b=n&255; }
+  else if((m=/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(v))){ r=+m[1]; g=+m[2]; b=+m[3]; if(m[4]!==undefined) a=+m[4]; }
+  else { C[v]=v; return v; }
+  if(++_neonN>6000){ _neonC={}; _neonA={}; _neonN=0; C=add?_neonA:_neonC; }                   // colours that keep changing would pile up for ever otherwise
+  var q=neonRGB(r,g,b,add); o=a===null?('rgb('+q[0]+','+q[1]+','+q[2]+')'):('rgba('+q[0]+','+q[1]+','+q[2]+','+a+')'); C[v]=o; return o; }
+function neonAdd(c){ return NEON_ON?neonRGB(c[0],c[1],c[2],true):c; }
+(function(){ var P=CanvasRenderingContext2D.prototype;
+  ['fillStyle','strokeStyle'].forEach(function(k){ var d=Object.getOwnPropertyDescriptor(P,k); if(!d||!d.set) return;
+    Object.defineProperty(P,k,{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){
+      if(NEON_ON&&typeof v==='string'){ var op=this.globalCompositeOperation; if(op==='source-over') v=neonCss(v,false); else if(op==='lighter') v=neonCss(v,true); }
+      d.set.call(this,v); }}); });
+  var a=CanvasGradient.prototype.addColorStop; CanvasGradient.prototype.addColorStop=function(o,c){ return a.call(this,o,(NEON_ON&&typeof c==='string')?neonCss(c,true):c); }; })();
+// the rim light on the two top edges of a box that face you: violet on tall things, cyan on the low ones
+function neonRim(t,h,span){ if(span<0.42||h<1.2) return zlC(zlS(t,1.25)); var n=h>=11?[132,96,255]:[64,196,255], k=h>=11?0.7:0.62;
+  return 'rgb('+Math.round(t[0]*1.2*(1-k)+n[0]*k)+','+Math.round(t[1]*1.2*(1-k)+n[1]*k)+','+Math.round(t[2]*1.2*(1-k)+n[2]*k)+')'; }
+// bright things spill light: a blurred copy of only the brightest parts of the picture, added back over it
+function neonBloom(){ var c=ctx.canvas, w=c.width, h=c.height; if(typeof ctx.filter!=='string'||w<8||h<8) return;
+  if(!_bloomC) _bloomC=document.createElement('canvas'); var bw=Math.max(1,(w/2)|0), bh=Math.max(1,(h/2)|0); if(_bloomC.width!==bw||_bloomC.height!==bh){ _bloomC.width=bw; _bloomC.height=bh; }
+  var g=_bloomC.getContext('2d'); g.globalCompositeOperation='copy'; g.filter='brightness(0.72) contrast(4) blur('+Math.max(2,Math.round(bw/150))+'px)'; g.drawImage(c,0,0,bw,bh); g.filter='none';
+  ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.4; ctx.drawImage(_bloomC,0,0,w,h); ctx.restore(); }
+function infilRender(){ try{ infilRender0(); } finally{ NEON_ON=false; } }
+function infilRender0(){
+  ctx.clearRect(0,0,VW,VH); ctx.fillStyle='#03041a'; ctx.fillRect(0,0,VW,VH);
   if(!IL||!av) return;
+  NEON_ON=true;
   var px=Math.max(1,icam.zoom)|0;
   var z=icam.zoom, cx=(av.x-av.y)*TW*z, cy=(av.x+av.y)*TH*z, ox=VW/2-cx, oy=VH*0.56-cy;
   function S(wx,wy){ return [ (wx-wy)*TW*z+ox, (wx+wy)*TH*z+oy ]; }
   if(IL.van) vanOutside(S,z);
   for(var y=0;y<IL.h;y++)for(var x=0;x<IL.w;x++){ var c=IL.tiles[y][x]; if(c===' ')continue;
     var a=S(x-0.5,y-0.5),b=S(x+0.5,y-0.5),e=S(x+0.5,y+0.5),f=S(x-0.5,y+0.5);
-    ctx.fillStyle=((x+y)&1)?IL.col[0]:IL.col[1]; poly(ctx,[a,b,e,f]); }
+    ctx.fillStyle=((x+y)&1)?IL.col[0]:IL.col[1]; poly(ctx,[a,b,e,f]); ctx.strokeStyle='rgba(92,104,236,0.26)'; ctx.lineWidth=1; ctx.stroke(); }
   if(!IL.van) bldgFloor(S,z);
   if(IL.hub==='safe') safeFloor(S,z);
   if(IL.van){ vanFloor(S,z); lightPool(S((IL.w-1)/2,2),(52*z)|0,(25*z)|0,[58,42,26]); lightPool(S((IL.w-1)/2+1,2.3),(40*z)|0,(19*z)|0,[8,34,48]); }
   else for(var li=0;li<IL.things.length;li++){ var lt=IL.things[li], lc=(lt.ch==='R')?[60,46,22]:(lt.ch==='M')?[14,46,50]:(lt.ch==='U'||lt.ch==='D')?[16,50,30]:null;
     if(lc) lightPool(S(lt.x,lt.y+0.6),(44*z)|0,(21*z)|0,lc); }
-  if(IL.van){ var cab=['255,47,134','47,240,221','255,194,51'], cT=performance.now()/1000, cL=IL.w-1.5, cA, cB;
+  if(IL.van){ var cab=['255,47,134','47,240,221','124,92,255'], cT=performance.now()/1000, cL=IL.w-1.5, cA, cB;
     for(var ci=0;ci<3;ci++){ var cyw=1.52+ci*0.04; cA=S(0.6,cyw); cB=S(cL,cyw); zlLine([Math.round(cA[0]),Math.round(cA[1])],[Math.round(cB[0]),Math.round(cB[1])],'rgba('+cab[ci]+',0.38)');
       cA=S(0.6+((cT*(0.5+ci*0.13)+ci*0.37)%1)*(cL-0.6),cyw); ctx.fillStyle='rgb('+cab[ci]+')'; ctx.fillRect(Math.round(cA[0])-1,Math.round(cA[1]),3,1); }
     for(var cx2=0.75;cx2<cL;cx2+=1){ cA=S(cx2,1.5); cB=S(cx2,1.66); zlLine([Math.round(cA[0]),Math.round(cA[1])],[Math.round(cB[0]),Math.round(cB[1])],'rgb(70,76,104)'); }                                                             // clips
@@ -2546,6 +2593,7 @@ function infilRender(){
   if(IL.van){ var lp2=S((IL.w-1)/2+Math.sin(performance.now()/1100)*0.04,2), ly=(lp2[1]-30*z)|0;
     ctx.fillStyle='#3a3f55'; ctx.fillRect(lp2[0]|0,(lp2[1]-42*z)|0,Math.max(1,z)|0,(12*z)|0);
     glowAt(lp2[0]|0,ly,(16*z)|0,[150,104,50]); ctx.fillStyle='#ffe0b0'; ctx.fillRect((lp2[0]-2*z)|0,ly-1,(4*z)|0,(2*z)|0); }
+  NEON_ON=false; neonBloom();
   var vg=ctx.createRadialGradient(VW/2,VH*0.5,VH*0.3,VW/2,VH*0.5,VW*0.72);
   vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(2,2,10,0.6)'); ctx.fillStyle=vg; ctx.fillRect(0,0,VW,VH);
   droneMap(); jamHud(VW);
@@ -2652,9 +2700,10 @@ function vMug(S,x,y,base,z,t){ var m=vBox(S,x-0.05,y-0.05,x+0.05,y+0.05,1.6,z,[2
   for(var i=0;i<2;i++){ var st=(t*2.4+i*1.7)%4; ctx.fillStyle='rgba(255,255,255,'+(0.45-st*0.1)+')'; ctx.fillRect(m.top[0]+Math.round(Math.sin(st*1.4+i)*u),m.top[1]-Math.round((1+st)*z),u,u); } }
 // one run of workbench: a steel cabinet with two drawers, an orange top and a light strip under the lip. Tiles side by side join up.
 function vBench(S,x,y,z,acc,t){ var u=Math.max(1,z|0), e='rgb(20,22,34)', i;
-  vShadow(S,x-0.5,y-0.4,x+0.5,y+0.4); vBox(S,x-0.5,y-0.38,x+0.5,y+0.34,6,z,[50,56,80]);
+  vShadow(S,x-0.5,y-0.4,x+0.5,y+0.4); vBox(S,x-0.5,y-0.38,x+0.5,y+0.34,6,z,[26,28,70]);
   for(i=0;i<2;i++){ var xa=x-0.44+i*0.47; vQuadS(S,xa,xa+0.41,y+0.34,1,5.1,z,'rgb(64,72,102)',e); vDot(vP(S,xa+0.13,y+0.34,3.9,z),'rgb(204,210,230)',3*u,1); vDot(vP(S,xa+0.03,y+0.34,1.9,z),i?'rgb(255,194,51)':'rgb(47,240,221)',u,u); }
-  vBox(S,x-0.5,y-0.44,x+0.5,y+0.44,1.3,z,[214,122,54],6);
+  vBox(S,x-0.5,y-0.44,x+0.5,y+0.44,1.3,z,[44,42,116],6);
+  zlLine(vP(S,x-0.5,y+0.46,0.4,z),vP(S,x+0.5,y+0.46,0.4,z),'rgba(47,240,221,'+(0.55+0.2*Math.sin(t*1.7+x*2)).toFixed(2)+')');
   zlLine(vP(S,x-0.5,y+0.44,5.6,z),vP(S,x+0.5,y+0.44,5.6,z),zlC(zlS(acc,0.7+0.3*Math.sin(t*2+x)))); return 7.3; }
 // a pegboard on the wall: tools hung in a row, two cable spools and a warning sign
 function vPeg(S,x,y,z){ var u=Math.max(1,z|0), yf=y-0.5, i, j, p;
@@ -2759,7 +2808,7 @@ function drawVanProp(S,x,y,ch,z){ var t=performance.now()/1000, u=Math.max(1,z|0
     ctx.strokeStyle='rgb(120,124,146)'; ctx.lineWidth=1; ctx.beginPath(); ctx.ellipse(p[0],p[1],2.4*z,3.6*z,0.5,0,6.3); ctx.stroke();
     vBox(S,x-0.1,y-0.3,x+0.26,y+0.3,4.6,z,[92,54,74]); vBox(S,x+0.26,y-0.3,x+0.42,y+0.3,13,z,[104,62,84]); vBox(S,x+0.28,y-0.14,x+0.4,y+0.14,2.6,z,[92,54,74],13);
     p=vP(S,x-0.02,y+0.4,0,z); zlLine(p,[p[0]-u,p[1]-(5*z|0)],'rgb(120,124,146)'); vDot([p[0]-2*u,p[1]-(6*z|0)],'rgb(24,18,38)',2*u,2*u); return; }
-  if(ch==='9'){ var go=ACTIVE&&!ACTIVE.done&&ACTIVE.onFoot, PA=[144,148,200];                                           // rear doors, seen from outside
+  if(ch==='9'){ var go=ACTIVE&&!ACTIVE.done&&ACTIVE.onFoot, PA=[38,40,100];                                           // rear doors, seen from outside
     b=vBox(S,x-0.5,y-0.5,x+0.5,y+0.5,24,z,PA);
     vQuadE(S,x+0.5,y+0.5,y-0.5,3,6,z,'#ff2f86');
     for(i=0;i<2;i++){ var ya=y+0.44-i*0.48, yb=ya-0.4; vQuadE(S,x+0.5,ya,yb,12,21,z,'rgb(18,26,48)','rgb(60,62,90)');
@@ -2790,7 +2839,7 @@ function vanFloor(S,z){ var i; function G(x,y){ var q=S(x,y); return [Math.round
   for(i=0;i<(L-0.6)*4;i++) zlLine(G(0.6+i*0.25,1.7),G(0.6+i*0.25,2.38),'rgb(44,48,66)');
   for(i=0;i<6;i++) zlPoly([G(L+0.06,1.5+i/6),G(L+0.44,1.5+i/6),G(L+0.44,1.5+(i+1)/6),G(L+0.06,1.5+(i+1)/6)],i%2?'rgb(26,24,30)':'rgb(214,170,50)'); }
 // the van's body below the cutaway: paint, stripe, wheels, bumper, tail lights
-function vanShell(S,z){ var t=performance.now()/1000, u=Math.max(1,z|0), col=[144,148,200], e=zlC(zlS(col,0.42)), d=Math.round(12*z), i;
+function vanShell(S,z){ var t=performance.now()/1000, u=Math.max(1,z|0), col=[36,38,96], e=zlC(zlS(col,0.42)), d=Math.round(12*z), i;
   var A=vP(S,-0.5,4.5,0,z), B=vP(S,IL.w-0.5,4.5,0,z), C=vP(S,IL.w-0.5,-0.5,0,z);
   function dn(p,k){ return [p[0],p[1]+Math.round(k)]; }
   ctx.save(); ctx.globalCompositeOperation='multiply'; zlPoly([dn(A,d),dn(B,d),dn(C,d),[C[0]+Math.round(10*z),C[1]+d+Math.round(5*z)],[B[0]+Math.round(10*z),B[1]+d+Math.round(6*z)],[A[0]+Math.round(10*z),A[1]+d+Math.round(6*z)]],'rgb(120,120,160)'); ctx.restore();
@@ -2824,19 +2873,19 @@ function zlBox(S,x0,y0,x1,y1,h,z,col,ef,noShadow,base,topCol){ col=zlRGB(col); v
       zlPoly([P(F[1],F[2],za),P(F[3],F[4],za),P(F[3],F[4],zb),P(F[1],F[2],zb)],zlC(zlS(col,F[0]*(1-0.1*i)))); }
     zlPoly([P(F[1],F[2],Hh),P(F[3],F[4],Hh),P(F[3],F[4],0),P(F[1],F[2],0)],null,edge); }
   var t=topCol?zlRGB(topCol):zlS(col,1.14), pts=[P(x0,y0,Hh),P(x1,y0,Hh),P(x1,y1,Hh),P(x0,y1,Hh)];
-  zlPoly(pts,zlC(t),edge); var hi=zlC(zlS(t,1.2)); zlLine(pts[3],pts[2],hi); zlLine(pts[2],pts[1],hi);
+  zlPoly(pts,zlC(t),edge); var hi=NEON_ON?neonRim(t,Hh/z,Math.max(x1-x0,y1-y0)):zlC(zlS(t,1.2)); zlLine(pts[3],pts[2],hi); zlLine(pts[2],pts[1],hi);
   return {top:P((x0+x1)/2,(y0+y1)/2,Hh), f:P(x0,y1,0), e:P(x1,y1,0), H:Hh}; }
 function isoBox(S,x,y,hf,h,z,ct){ return zlBox(S,x-hf,y-hf,x+hf,y+hf,h,z,ct); }
 // soft two-tone contact shadow, multiplied into the picture
 function softShadow(x,y,w){ if(ZL_FLAT) return; ctx.save(); ctx.globalCompositeOperation='multiply';
   ctx.fillStyle='rgb(198,198,216)'; ctx.beginPath(); ctx.ellipse(x,y,(w+2)/2+1,(w/3+3)/2+1,0,0,6.3); ctx.fill();
   ctx.fillStyle='rgb(138,138,172)'; ctx.beginPath(); ctx.ellipse(x,y,w/2,(w/3+1)/2,0,0,6.3); ctx.fill(); ctx.restore(); }
-function glowAt(x,y,rad,col){ if(rad<2||ZL_FLAT) return; var g=ctx.createRadialGradient(x,y,0,x,y,rad);
+function glowAt(x,y,rad,col){ if(rad<2||ZL_FLAT) return; col=neonAdd(col); var g=ctx.createRadialGradient(x,y,0,x,y,rad);
   g.addColorStop(0,zlC(col)); g.addColorStop(0.5,zlC(zlS(col,0.25))); g.addColorStop(1,'rgb(0,0,0)');
   ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.fillStyle=g; ctx.fillRect(x-rad,y-rad,rad*2,rad*2); ctx.restore(); }
 // a pool of light: stepped bands of brightness with a checkerboard-dithered ring between each pair
 var _zlLights={};
-function lightPool(pos,rx,ry,col,steps){ if(ZL_FLAT) return; rx=rx|0; ry=ry|0; if(rx<4||ry<2) return; steps=steps||7;
+function lightPool(pos,rx,ry,col,steps){ if(ZL_FLAT) return; col=neonAdd(col); rx=rx|0; ry=ry|0; if(rx<4||ry<2) return; steps=steps||7;
   var key=rx+','+ry+','+col.join(','), c=_zlLights[key];
   if(!c){ c=document.createElement('canvas'); c.width=rx*2; c.height=ry*2; var g=c.getContext('2d'), im=g.createImageData(rx*2,ry*2), d=im.data;
     for(var y=0;y<ry*2;y++)for(var x=0;x<rx*2;x++){ var dx=(x+0.5-rx)/rx, dy=(y+0.5-ry)/ry, r=Math.sqrt(dx*dx+dy*dy), i=(y*rx*2+x)*4; d[i+3]=255;
@@ -2846,7 +2895,7 @@ function lightPool(pos,rx,ry,col,steps){ if(ZL_FLAT) return; rx=rx|0; ry=ry|0; i
   ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.drawImage(c,(pos[0]-rx)|0,(pos[1]-ry)|0); ctx.restore(); }
 // the person: two-segment arms and legs, a body, a rim-shaded head and a one-pixel dark outline. Feet at (sx,sy).
 var _figC=null;
-var LOOK_KIT={shirt:[176,58,82],pants:[44,52,88],skin:[240,194,152],hair:[52,38,76]},
+var LOOK_KIT={shirt:[112,38,100],pants:[30,34,74],skin:[240,196,160],hair:[64,44,50],big:true},
     LOOK_GUARD={shirt:[46,74,160],pants:[20,28,52],skin:[217,164,124],hair:[22,35,63],badge:[255,194,51]},
     LOOK_REC={shirt:[77,127,184],pants:[40,44,70],skin:[240,194,152],hair:[110,52,30]};
 function figView(d){ var dsx=d[0]-d[1], dsy=d[0]+d[1]; if(Math.abs(dsx)>Math.abs(dsy)*0.8) return ['side',dsx>=0?1:-1]; return [dsy<0?'back':'front',1]; }
@@ -2860,17 +2909,24 @@ function zlFigure(sx,sy,k,view,face,look,anim,moving){
   var shirt=look.shirt, pants=look.pants, skin=look.skin, hair=look.hair, shoe=[54,42,48], s=moving?Math.sin(anim):0, f=face;
   function arm(P3,sh){ ln(P3[0],P3[1],zlS(shirt,sh)); ln(P3[1],P3[2],zlS(shirt,sh)); R(zlS(skin,sh),P3[2][0]-1,P3[2][1]-1,2,2); }
   function leg(hp,kn,ft,sh,toe){ ln(hp,kn,zlS(pants,sh)); ln(kn,ft,zlS(pants,sh*0.92)); R(zlS(shoe,0.6+sh*0.4),ft[0]-1+(toe>=0?0:-1),ft[1]-1,3,2); }
-  function head(){ var g=[], HW=7, HH=6, i, x, y;
+  function head(){ var big=!!look.big, g=[], HW=big?9:7, HH=big?9:6, i, x, y;
     function HR(c,x,y,w,h){ for(var j=0;j<h;j++)for(var i2=0;i2<w;i2++) g[(y+j)*HW+x+i2]=c; }
     var skd=zlS(skin,0.8), hl=zlS(hair,1.6), hd=zlS(hair,0.7), ink=[30,24,44], lip=[178,98,88];
-    if(view==='side'){ HR(skin,1,2,5,4); HR(skin,6,3,1,1); HR(hair,1,0,5,2); HR(hair,0,1,2,3); HR(hair,2,2,2,1); HR(hl,2,0,3,1); HR(hd,0,3,1,1);
+    if(big){ var SP=function(){ HR(hair,1,1,2,1); HR(hair,4,1,2,1); HR(hair,7,1,1,1); HR(hair,2,0,1,1); HR(hair,5,0,1,1); HR(hl,4,1,1,1); };
+      if(view==='side'){ HR(skin,2,4,6,5); HR(skin,8,6,1,1); HR(hair,0,2,8,2); HR(hair,0,4,3,3); HR(hair,3,4,3,1); HR(hair,0,7,2,1); HR(hl,3,2,3,1); HR(hd,0,6,1,2); SP();
+        HR(skd,3,7,2,2); HR(skd,2,8,5,1); HR(ink,6,5,1,2); HR(lip,7,8,1,1);
+        if(f<0){ var m2=[]; for(y=0;y<HH;y++)for(x=0;x<HW;x++) m2[y*HW+x]=g[y*HW+(HW-1-x)]; g=m2; } }
+      else if(view==='front'){ HR(skin,1,4,7,5); HR(skd,1,8,1,1); HR(skd,7,8,1,1); HR([240,160,150],2,7,1,1); HR([240,160,150],6,7,1,1);
+        HR(hair,0,2,9,2); HR(hair,0,4,1,3); HR(hair,8,4,1,3); HR(hair,1,4,3,1); HR(hair,5,4,2,1); HR(hl,3,2,3,1); SP(); HR(ink,2,5,1,2); HR(ink,6,5,1,2); HR(lip,4,8,1,1); }
+      else { HR(hair,0,2,9,6); HR(hl,2,3,4,1); HR(hd,0,7,9,1); HR(skd,2,8,5,1); SP(); } }
+    else if(view==='side'){ HR(skin,1,2,5,4); HR(skin,6,3,1,1); HR(hair,1,0,5,2); HR(hair,0,1,2,3); HR(hair,2,2,2,1); HR(hl,2,0,3,1); HR(hd,0,3,1,1);
       HR(skd,2,3,1,1); HR(skd,1,4,2,2); HR(ink,4,3,1,1); HR(lip,5,5,1,1);
       if(f<0){ var m=[]; for(y=0;y<HH;y++)for(x=0;x<HW;x++) m[y*HW+x]=g[y*HW+(HW-1-x)]; g=m; } }
     else if(view==='front'){ HR(skin,0,2,7,4); HR(skd,0,5,1,1); HR(skd,6,5,1,1); HR([240,160,140],1,4,1,1); HR([240,160,140],5,4,1,1);
       HR(hair,0,0,7,2); HR(hair,0,2,1,2); HR(hair,6,2,1,2); HR(hair,1,2,2,1); HR(hl,2,0,3,1); HR(ink,2,3,1,1); HR(ink,4,3,1,1); HR(lip,3,5,1,1); }
     else { HR(hair,0,0,7,5); HR(hl,1,1,3,1); HR(hd,0,4,7,1); HR(skd,1,5,5,1); }
     function solid(x,y){ return x>=0&&y>=0&&x<HW&&y<HH&&g[y*HW+x]; }
-    var hx=-3, hy=-25;
+    var hx=big?-4:-3, hy=big?-28:-25;
     for(y=-1;y<=HH;y++)for(x=-1;x<=HW;x++){ if(solid(x,y)){ var c=g[y*HW+x];
         if(!solid(x+1,y)) c=zlS(c,0.78); else if(!solid(x,y+1)) c=zlS(c,0.88); else if(!solid(x-1,y)||!solid(x,y-1)) c=zlS(c,1.1);
         put(hx+x,hy+y,c); }
@@ -2902,7 +2958,11 @@ function zlFigure(sx,sy,k,view,face,look,anim,moving){
   g2.putImageData(im,0,0);
   ctx.drawImage(_figC,Math.round(sx)-OXf*k,Math.round(sy)-OYf*k,W*k,W*k);
 }
-function drawWall(S,x,y,z){ zlBox(S,x-0.5,y-0.5,x+0.5,y+0.5,wallH(x,y,z)/z,z,IL.van?(x===IL.w-1?[144,148,200]:[74,80,110]):[44,56,96],0.74,true); }
+function drawWall(S,x,y,z){ var hh=wallH(x,y,z)/z; zlBox(S,x-0.5,y-0.5,x+0.5,y+0.5,hh,z,IL.van?(x===IL.w-1?[40,42,104]:[32,34,88]):[30,34,84],0.6,true);
+  if(hh>=9){ var dk='rgba(8,8,30,0.75)', lt='rgba(104,112,236,0.5)';                                 // inset panels on both faces you can see, and a strip of light where wall meets floor
+    vQuadS(S,x-0.36,x+0.36,y+0.5,hh*0.18,hh*0.82,z,null,dk); zlLine(vP(S,x-0.36,y+0.5,hh*0.82,z),vP(S,x+0.36,y+0.5,hh*0.82,z),lt);
+    vQuadE(S,x+0.5,y-0.36,y+0.36,hh*0.18,hh*0.82,z,null,dk); zlLine(vP(S,x+0.5,y-0.36,hh*0.82,z),vP(S,x+0.5,y+0.36,hh*0.82,z),lt); }
+  zlLine(vP(S,x-0.5,y+0.5,0.7,z),vP(S,x+0.5,y+0.5,0.7,z),'rgba(124,92,255,0.6)'); zlLine(vP(S,x+0.5,y+0.5,0.7,z),vP(S,x+0.5,y-0.5,0.7,z),'rgba(124,92,255,0.4)'); }
 function drawDoor(S,x,y,door,z){ var col={B:'#8f6dff',L:'#2ff0dd',G:'#ffc233'}[door.type], c=zlRGB(col);
   if(!door.open){ var b=zlBox(S,x-0.5,y-0.5,x+0.5,y+0.5,WH*0.95,z,zlS(c,0.5)), mx=(b.f[0]+b.e[0])>>1, my=((b.f[1]+b.e[1])>>1)-((b.H*0.55)|0);
     glowAt(mx,my,9*z,zlS(c,0.55)); ctx.fillStyle=col; ctx.fillRect(mx-2,my-3,4,6); ctx.fillStyle='#fff'; ctx.fillRect(mx-1,my-1,2,2); }
