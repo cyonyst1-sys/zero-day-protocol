@@ -2536,15 +2536,18 @@ function neonAdd(c){ return NEON_ON?neonRGB(c[0],c[1],c[2],true):c; }
 function neonRim(t,h,span){ if(span<0.42||h<1.2) return zlC(zlS(t,1.25)); var n=h>=11?[132,96,255]:[64,196,255], k=h>=11?0.7:0.62;
   return 'rgb('+Math.round(t[0]*1.2*(1-k)+n[0]*k)+','+Math.round(t[1]*1.2*(1-k)+n[1]*k)+','+Math.round(t[2]*1.2*(1-k)+n[2]*k)+')'; }
 // bright things spill light: a blurred copy of only the brightest parts of the picture, added back over it
-function neonBloom(){ var c=ctx.canvas, w=c.width, h=c.height; if(typeof ctx.filter!=='string'||w<8||h<8) return;
+var _figRects=[];
+function figMark(x,y,s){ if(!NEON_ON||!ctx.getTransform) return; var m=ctx.getTransform(); _figRects.push([(x+s*0.28)*m.a+m.e,(y+s*0.1)*m.d+m.f,s*0.44*m.a,s*0.82*m.d]); }
+function neonBloom(){ var c=ctx.canvas, w=c.width, h=c.height, i, r; if(typeof ctx.filter!=='string'||w<8||h<8) return;
   if(!_bloomC) _bloomC=document.createElement('canvas'); var bw=Math.max(1,(w/2)|0), bh=Math.max(1,(h/2)|0); if(_bloomC.width!==bw||_bloomC.height!==bh){ _bloomC.width=bw; _bloomC.height=bh; }
-  var g=_bloomC.getContext('2d'); g.globalCompositeOperation='copy'; g.filter='brightness(0.72) contrast(4) blur('+Math.max(2,Math.round(bw/150))+'px)'; g.drawImage(c,0,0,bw,bh); g.filter='none';
-  ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.4; ctx.drawImage(_bloomC,0,0,w,h); ctx.restore(); }
+  var g=_bloomC.getContext('2d'); g.globalCompositeOperation='copy'; g.filter='brightness(0.72) contrast(4)'; g.drawImage(c,0,0,bw,bh); g.filter='none';
+  g.globalCompositeOperation='source-over'; g.fillStyle='#000'; for(i=0;i<_figRects.length;i++){ r=_figRects[i]; g.fillRect(r[0]/2,r[1]/2,r[2]/2,r[3]/2); }
+  ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.4; ctx.filter='blur('+Math.max(4,Math.round(w/150))+'px)'; ctx.drawImage(_bloomC,0,0,w,h); ctx.restore(); }
 function infilRender(){ try{ infilRender0(); } finally{ NEON_ON=false; } }
 function infilRender0(){
   ctx.clearRect(0,0,VW,VH); ctx.fillStyle='#03041a'; ctx.fillRect(0,0,VW,VH);
   if(!IL||!av) return;
-  NEON_ON=true;
+  NEON_ON=true; _figRects.length=0;
   var px=Math.max(1,icam.zoom)|0;
   var z=icam.zoom, cx=(av.x-av.y)*TW*z, cy=(av.x+av.y)*TH*z, ox=VW/2-cx, oy=VH*0.56-cy;
   function S(wx,wy){ return [ (wx-wy)*TW*z+ox, (wx+wy)*TH*z+oy ]; }
@@ -2895,7 +2898,7 @@ function lightPool(pos,rx,ry,col,steps){ if(ZL_FLAT) return; col=neonAdd(col); r
   ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.drawImage(c,(pos[0]-rx)|0,(pos[1]-ry)|0); ctx.restore(); }
 // the person: two-segment arms and legs, a body, a rim-shaded head and a one-pixel dark outline. Feet at (sx,sy).
 var _figC=null;
-var LOOK_KIT={shirt:[112,38,100],pants:[30,34,74],skin:[240,196,160],hair:[64,44,50],big:true},
+var LOOK_KIT={shirt:[118,40,124],pants:[30,36,96],skin:[250,214,198],hair:[72,48,84],big:true},
     LOOK_GUARD={shirt:[46,74,160],pants:[20,28,52],skin:[217,164,124],hair:[22,35,63],badge:[255,194,51]},
     LOOK_REC={shirt:[77,127,184],pants:[40,44,70],skin:[240,194,152],hair:[110,52,30]};
 function figView(d){ var dsx=d[0]-d[1], dsy=d[0]+d[1]; if(Math.abs(dsx)>Math.abs(dsy)*0.8) return ['side',dsx>=0?1:-1]; return [dsy<0?'back':'front',1]; }
@@ -2909,16 +2912,10 @@ function zlFigure(sx,sy,k,view,face,look,anim,moving){
   var shirt=look.shirt, pants=look.pants, skin=look.skin, hair=look.hair, shoe=[54,42,48], s=moving?Math.sin(anim):0, f=face;
   function arm(P3,sh){ ln(P3[0],P3[1],zlS(shirt,sh)); ln(P3[1],P3[2],zlS(shirt,sh)); R(zlS(skin,sh),P3[2][0]-1,P3[2][1]-1,2,2); }
   function leg(hp,kn,ft,sh,toe){ ln(hp,kn,zlS(pants,sh)); ln(kn,ft,zlS(pants,sh*0.92)); R(zlS(shoe,0.6+sh*0.4),ft[0]-1+(toe>=0?0:-1),ft[1]-1,3,2); }
-  function head(){ var big=!!look.big, g=[], HW=big?9:7, HH=big?9:6, i, x, y;
+  function head(){ var big=!!look.big, g=[], HW=big?8:7, HH=big?9:6, i, x, y;
     function HR(c,x,y,w,h){ for(var j=0;j<h;j++)for(var i2=0;i2<w;i2++) g[(y+j)*HW+x+i2]=c; }
     var skd=zlS(skin,0.8), hl=zlS(hair,1.6), hd=zlS(hair,0.7), ink=[30,24,44], lip=[178,98,88];
-    if(big){ var SP=function(){ HR(hair,1,1,2,1); HR(hair,4,1,2,1); HR(hair,7,1,1,1); HR(hair,2,0,1,1); HR(hair,5,0,1,1); HR(hl,4,1,1,1); };
-      if(view==='side'){ HR(skin,2,4,6,5); HR(skin,8,6,1,1); HR(hair,0,2,8,2); HR(hair,0,4,3,3); HR(hair,3,4,3,1); HR(hair,0,7,2,1); HR(hl,3,2,3,1); HR(hd,0,6,1,2); SP();
-        HR(skd,3,7,2,2); HR(skd,2,8,5,1); HR(ink,6,5,1,2); HR(lip,7,8,1,1);
-        if(f<0){ var m2=[]; for(y=0;y<HH;y++)for(x=0;x<HW;x++) m2[y*HW+x]=g[y*HW+(HW-1-x)]; g=m2; } }
-      else if(view==='front'){ HR(skin,1,4,7,5); HR(skd,1,8,1,1); HR(skd,7,8,1,1); HR([240,160,150],2,7,1,1); HR([240,160,150],6,7,1,1);
-        HR(hair,0,2,9,2); HR(hair,0,4,1,3); HR(hair,8,4,1,3); HR(hair,1,4,3,1); HR(hair,5,4,2,1); HR(hl,3,2,3,1); SP(); HR(ink,2,5,1,2); HR(ink,6,5,1,2); HR(lip,4,8,1,1); }
-      else { HR(hair,0,2,9,6); HR(hl,2,3,4,1); HR(hd,0,7,9,1); HR(skd,2,8,5,1); SP(); } }
+    if(big){ var GL=KIT_HEAD_LO[view]||KIT_HEAD_LO.front, MP={h:hair,H:hl,d:hd,s:skin,k:skd,e:ink,m:lip}, cc; for(y=0;y<HH;y++)for(x=0;x<HW;x++){ cc=MP[GL[y].charAt((view==='side'&&f<0)?HW-1-x:x)]; if(cc) g[y*HW+x]=cc; } }
     else if(view==='side'){ HR(skin,1,2,5,4); HR(skin,6,3,1,1); HR(hair,1,0,5,2); HR(hair,0,1,2,3); HR(hair,2,2,2,1); HR(hl,2,0,3,1); HR(hd,0,3,1,1);
       HR(skd,2,3,1,1); HR(skd,1,4,2,2); HR(ink,4,3,1,1); HR(lip,5,5,1,1);
       if(f<0){ var m=[]; for(y=0;y<HH;y++)for(x=0;x<HW;x++) m[y*HW+x]=g[y*HW+(HW-1-x)]; g=m; } }
@@ -2956,7 +2953,7 @@ function zlFigure(sx,sy,k,view,face,look,anim,moving){
     if(!c2&&((xx>0&&px[yy*W+xx-1])||(xx<W-1&&px[yy*W+xx+1])||(yy>0&&px[(yy-1)*W+xx])||(yy<W-1&&px[(yy+1)*W+xx]))) c2=ZL_OUT;
     if(c2){ d[i4]=c2[0]; d[i4+1]=c2[1]; d[i4+2]=c2[2]; d[i4+3]=255; } }
   g2.putImageData(im,0,0);
-  ctx.drawImage(_figC,Math.round(sx)-OXf*k,Math.round(sy)-OYf*k,W*k,W*k);
+  ctx.drawImage(_figC,Math.round(sx)-OXf*k,Math.round(sy)-OYf*k,W*k,W*k); figMark(Math.round(sx)-OXf*k,Math.round(sy)-OYf*k,W*k);
 }
 function drawWall(S,x,y,z){ var hh=wallH(x,y,z)/z; zlBox(S,x-0.5,y-0.5,x+0.5,y+0.5,hh,z,IL.van?(x===IL.w-1?[40,42,104]:[32,34,88]):[30,34,84],0.6,true);
   if(hh>=9){ var dk='rgba(8,8,30,0.75)', lt='rgba(104,112,236,0.5)';                                 // inset panels on both faces you can see, and a strip of light where wall meets floor
@@ -2976,8 +2973,65 @@ function drawMain(S,x,y,z){ var b=zlBox(S,x-0.42,y-0.42,x+0.42,y+0.42,WH*1.15,z,
   ctx.fillStyle=allOpen?'#2ff0dd':'#ff2f86'; ctx.fillRect(b.top[0]-2,b.top[1]-2,4,4);
   var tt=performance.now()/1000; ctx.strokeStyle=allOpen?'rgba(47,240,221,0.8)':'rgba(255,47,134,0.8)'; ctx.lineWidth=1;
   for(var hr=0;hr<2;hr++){ ctx.beginPath(); ctx.ellipse(b.top[0]+0.5,b.top[1]-(6+hr*4)*z+Math.sin(tt*2+hr)*z,(5-hr)*z*Math.abs(Math.cos(tt*1.3+hr*1.2))+1,(2.2-hr*0.4)*z,0,0,6.3); ctx.stroke(); } }
+/* ===== Kit at double detail, after the reference art: tall and slim, a wide jagged mass of dark hair, a small face low on one side,
+   a plum roll-neck with banded cuffs, long navy trousers, and a blue rim of screen light down one edge. ===== */
+var _figH=null;
+// h hair - H hair highlight - d hair in shadow - s skin - k skin in shadow - e eye - m mouth
+var KIT_HEAD={
+ side:["....h...h...h...","...hh..hhh.hhh..","..hhhh.hhhhhhh.h",".hhhhHhhhHHhhhhh","hhhhHHhhhHhhhhh.","hhhhhhhhhhhhhhhh","hhhhhhhhhhhhhhh.","hhhhhhhhhhhhhh..","hhhhhhhhhhssss..","hhhhhhhhhhsess..","hhdhhhhhshsessss",".hdhhhhhshsesss.",".hhdhhhhsssssss.",".hhhhhhhhssssss.","..hhhhhhhksssms.","...hhhhh.kksss.."],
+ front:["....h...h...h...","...hh..hhh.hhh..","..hhhh.hhhhhhh.h",".hhhhHhhhHHhhhhh","hhhhHHhhhHhhhhh.","hhhhhhhhhhhhhhhh","hhhhhhhhhhhhhhhh","hhhhhhhhhhhhhhhh","hhhshhhhsshhhshh","hhssshssssshsshh","hhsssessssessshh",".hsssessssesssh.",".hsssessssesssh.",".dksssssssssskd.","..kksssmmssskk..","...kkssssskk...."],
+ back:["....h...h...h...","...hh..hhh.hhh..","..hhhh.hhhhhhh.h",".hhhhHhhhHHhhhhh","hhhhHHhhhHhhhhh.","hhhhhhhhhhhhhhhh","hhhhhhhhhhhhhhhh","hhhhhhhhhhhhhhhh","hhhhhhhhhhhhhhhh","hhhhhhhhhhhhhhhh","hhhhhhhhhhhhhhhh","hhhhhhhhhhhhhhhh",".hhhhhhhhhhhhhh.",".dhhhhhhhhhhhhd.","..dhhdhhhhdhhd..","...dd.dkkd.dd..."]};
+var KIT_HEAD_LO={
+ side:["..h.h.h.",".hhhhhhh","hhHhHhhh","hhhhhhh.","hhhhhsss","hhhhsess","hhhhsess",".hhhssss","..hhksm."],
+ front:["..h.h.h.",".hhhhhh.","hhHhhHhh","hhhhhhhh","hhshhshh","hsessesh","hsessesh",".ssssss.","..ksmsk."],
+ back:["..h.h.h.",".hhhhhh.","hhHhhHhh","hhhhhhhh","hhhhhhhh","hhhhhhhh","dhhhhhhd",".dhhhhd.","...kk..."]};
+function kitFigure(sx,sy,k,view,face,look,anim,moving){
+  var W=88, OXf=44, OYf=76, px=new Array(W*W), f=face, s=moving?Math.sin(anim):0, y2;
+  if(!_figH){ _figH=document.createElement('canvas'); _figH.width=_figH.height=W; }
+  function put(x,y,c){ x=Math.round(x)+OXf; y=Math.round(y)+OYf; if(x>=0&&y>=0&&x<W&&y<W) px[y*W+x]=c; }
+  function R(c,x,y,w,h){ x=Math.round(x); y=Math.round(y); for(var j=0;j<h;j++)for(var i=0;i<w;i++) put(x+i,y+j,c); }
+  function ln(a,b,c,t){ var n=Math.ceil(Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]),1)), o=Math.floor(t/2);
+    for(var i=0;i<=n;i++) R(c,a[0]+(b[0]-a[0])*i/n-o,a[1]+(b[1]-a[1])*i/n-o,t,t); }
+  var sh=look.shirt, pa=look.pants, sk=look.skin, ha=look.hair, shoe=[64,54,76];
+  // a sleeve: a darker rim so it reads against the body, a dark band above the cuff, then the hand
+  function arm(P,m){ var c=zlS(sh,m), e=zlS(sh,m*0.56); ln(P[0],P[1],e,6); ln(P[1],P[2],e,6); ln(P[0],P[1],c,4); ln(P[1],P[2],c,4);
+    R(zlS(sh,m*0.55),P[2][0]-2,P[2][1]-6,4,1); R(zlS(sk,Math.min(1,m+0.06)),P[2][0]-2,P[2][1]-2,4,4); }
+  function leg(hp,kn,ft,m,toe){ ln(hp,kn,zlS(pa,m),5); ln(kn,ft,zlS(pa,m*0.92),5); var x0=ft[0]+(toe>=0?-3:-5); R(zlS(shoe,0.65+m*0.35),x0,ft[1]-1,8,3); }
+  function head(){ var G=KIT_HEAD[view]||KIT_HEAD.front, hx=-8+(view==='side'?f:0), hy=-62, x, y, c,
+        map={h:ha,H:zlS(ha,1.75),d:zlS(ha,0.62),s:sk,k:zlS(sk,0.84),e:[26,20,40],m:[190,70,90]};
+    for(y=0;y<G.length;y++)for(x=0;x<16;x++){ c=map[G[y].charAt((view==='side'&&f<0)?15-x:x)]; if(c) put(hx+x,hy+y,c); } }
+  if(view==='side'){ var a=s*0.5;
+    function L(q,bx){ var kn=[bx+Math.sin(q)*13*f,-27+Math.cos(q)*13]; return [[bx,-27],kn,[kn[0]+Math.sin(q*0.5)*13*f,kn[1]+Math.cos(q*0.5)*13]]; }
+    function A(q,bx){ var el=[bx+Math.sin(q)*9*f,-42+Math.cos(q)*9]; return [[bx,-42],el,[el[0]+Math.sin(q+0.2)*9*f,el[1]+Math.cos(q+0.2)*9]]; }
+    var lf=L(-a,-2*f), lr=L(a,2*f);
+    arm(A(a,-5*f),0.64); leg(lf[0],lf[1],lf[2],0.68,f);
+    R(zlS(sk,0.84),f>0?0:-3,-48,4,4);
+    R(sh,-6,-44,12,18); R(zlS(sh,0.7),f>0?-6:4,-44,2,18); R(zlS(sh,1.25),f>0?0:-2,-43,3,7); R(zlS(sh,0.78),f>0?-1:-4,-46,6,2); R(zlS(sh,0.6),-6,-28,12,2);
+    R(pa,-5,-26,10,4);
+    leg(lr[0],lr[1],lr[2],1.0,f); head(); arm(A(-a,4*f),1.0);
+  } else { var lift=s*3, up=Math.max(0,lift), dn=Math.max(0,-lift);
+    leg([-3,-27],[-3,-14-up],[-3,-2-up*1.2],1.0,-1); leg([3,-27],[3,-14-dn],[3,-2-dn*1.2],0.84,1);
+    var aL=[[-8,-42],[-9,-33],[-9,-24-lift]], aR=[[8,-42],[9,-33],[9,-24+lift]];
+    if(view==='back'){ arm(aL,0.8); arm(aR,0.7); }
+    R(zlS(sk,0.84),-2,-48,4,4);
+    R(sh,-6,-44,13,18); R(zlS(sh,0.76),3,-44,4,18); R(zlS(sh,1.2),-6,-44,13,1); R(zlS(sh,0.6),-6,-28,13,2);
+    R(pa,-6,-26,13,4);
+    if(view==='front'){ R(zlS(sh,0.78),-3,-46,7,2); R(zlS(sh,1.25),-4,-42,3,7); arm(aL,1.0); arm(aR,0.84); }
+    else { for(y2=-41;y2<=-31;y2++) put(0,y2,zlS(sh,0.8)); }
+    head(); }
+  // light from the upper left; below the head, the edge away from it catches blue from the screens; then the dark outline
+  var g2=_figH.getContext('2d'), im=g2.createImageData(W,W), d=im.data, yy, xx, c2, i4, body=OYf-46;
+  function on(x,y){ return x>=0&&y>=0&&x<W&&y<W&&px[y*W+x]; }
+  for(yy=0;yy<W;yy++)for(xx=0;xx<W;xx++){ c2=px[yy*W+xx]; i4=(yy*W+xx)*4;
+    if(c2){ if(!on(xx+1,yy)) c2=(yy>body&&!(c2[0]>200&&c2[1]>150))?[(c2[0]*0.5+35)|0,(c2[1]*0.5+65)|0,(c2[2]*0.5+127)|0]:zlS(c2,0.8);
+      else if(!on(xx,yy+1)) c2=zlS(c2,0.84); else if(!on(xx-1,yy)||!on(xx,yy-1)) c2=zlS(c2,1.1); }
+    else if(on(xx-1,yy)||on(xx+1,yy)||on(xx,yy-1)||on(xx,yy+1)) c2=ZL_OUT;
+    if(c2){ d[i4]=c2[0]; d[i4+1]=c2[1]; d[i4+2]=c2[2]; d[i4+3]=255; } }
+  g2.putImageData(im,0,0);
+  var kk=k/2; ctx.drawImage(_figH,Math.round(sx)-OXf*kk,Math.round(sy)-OYf*kk,W*kk,W*kk); figMark(Math.round(sx)-OXf*kk,Math.round(sy)-OYf*kk,W*kk);
+}
 function drawAvatar(S,z){ var p=S(av.x,av.y), v=figView(av.dir), k=z<1.9?1:2, st=av.stm>0?1:0; softShadow(p[0],p[1],8*k);
-  zlFigure(p[0]+st*(av.stmA||1)*k*(Math.floor(performance.now()/70)&1?2:1),p[1]+st*k,k,v[0],v[1],LOOK_KIT,av.anim*(st?2.2:1),av.moving);                     // a stumble: dropped a little, jerking to one side
+  (k>=2?kitFigure:zlFigure)(p[0]+st*(av.stmA||1)*k*(Math.floor(performance.now()/70)&1?2:1),p[1]+st*k,k,v[0],v[1],LOOK_KIT,av.anim*(st?2.2:1),av.moving);                     // a stumble: dropped a little, jerking to one side
   if(st){ ctx.fillStyle='rgb(24,18,38)'; ctx.fillRect(Math.round(p[0])-1*k,Math.round(p[1])-31*k,3*k,6*k); ctx.fillStyle='rgb(255,194,51)'; ctx.fillRect(Math.round(p[0]),Math.round(p[1])-30*k,k,3*k); ctx.fillRect(Math.round(p[0]),Math.round(p[1])-26*k,k,k); } }
 function drawGuard(S,z){ var g=IL.guard, p=S(g.x,g.y), v=figView(g.face||(g.ax==='x'?[g.dir,0]:[0,g.dir])), k=z<1.9?1:2;
   softShadow(p[0],p[1],8*k); zlFigure(p[0],p[1],k,v[0],v[1],LOOK_GUARD,g.anim,!(g.wait>0));
