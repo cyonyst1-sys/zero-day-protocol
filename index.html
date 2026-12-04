@@ -230,7 +230,7 @@ function resize(){
 window.addEventListener('resize',resize);
 
 // irregular tile city rendered in isometric 2.5D
-var TILE=21, NX=90, NY=90, CITY0=19, CITY1=71, HWYS=[];   // the city is tiles CITY0..CITY1-1; outside is countryside
+var TILE=32, NX=112, NY=112, CITY0=14, CITY1=98, HWYS=[];   // the city is tiles CITY0..CITY1-1; outside is countryside
 var WORLD_W=NX*TILE, WORLD_H=NY*TILE;
 // isometric projection (2:1). World ground (wx,wy) -> baked-image pixel.
 var IX=0.58, IY=0.29, MAXH=30, ISO_OX=0, ISO_OY=0;
@@ -319,7 +319,7 @@ function buildCity(){
     var dd=Math.abs(x-NX/2)+Math.abs(y-NY/2); if(dd<brd){ brd=dd; bestR=[x,y]; } }
   vanStart={x:bestR[0]*TILE+TILE/2, y:bestR[1]*TILE+TILE/2};
   // moving traffic: cars drive the road grid and actually turn at junctions
-  for(var m=0;m<72;m++){ var gx=0,gy=0,tr=0;
+  for(var m=0;m<190;m++){ var gx=0,gy=0,tr=0;
     do{ gx=CITY0+((Math.random()*CN)|0); gy=CITY0+((Math.random()*CN)|0); tr++; }while(!road[gy*NX+gx]&&tr<60);
     if(!road[gy*NX+gx]) continue;
     var dd=roadDirs(gx,gy); if(!dd.length) continue; var h=rnd(dd);
@@ -443,8 +443,8 @@ function bakeCity(){
   var corners=[[0,0],[WORLD_W,0],[0,WORLD_H],[WORLD_W,WORLD_H]];
   var minx=1e9,maxx=-1e9,maxy=-1e9, i, x, y, k, items=[];
   // a taller downtown: buildings near the middle of the map rise, big ones most of all
-  if(!bakeCity.grown){ bakeCity.grown=true; MAXH=58; for(k=0;k<buildings.length;k++){ var g=buildings[k], dc=Math.hypot(g.x+g.w/2-WORLD_W/2,g.y+g.h/2-WORLD_H/2)/((CITY1-CITY0)*TILE*0.5), up=Math.max(0,1-dc*1.5);
-      g.H=Math.min(MAXH,Math.round(g.H+up*up*(g.w*g.h>=544?34:18)*(0.5+hash2(g.x,g.y)*0.8))); } storyLandmarks(); }
+  if(!bakeCity.grown){ bakeCity.grown=true; MAXH=84; for(k=0;k<buildings.length;k++){ var g=buildings[k], dc=Math.hypot(g.x+g.w/2-WORLD_W/2,g.y+g.h/2-WORLD_H/2)/((CITY1-CITY0)*TILE*0.5), up=Math.max(0,1-dc*1.5);
+      g.H=Math.min(MAXH,Math.round(g.H*1.45+up*up*(g.w*g.h>=1263?50:26)*(0.5+hash2(g.x,g.y)*0.8))); } storyLandmarks(); }
   for(i=0;i<4;i++){ var px=(corners[i][0]-corners[i][1])*IX, py=(corners[i][0]+corners[i][1])*IY; if(px<minx)minx=px; if(px>maxx)maxx=px; if(py>maxy)maxy=py; }
   ISO_OX=-minx+8; ISO_OY=MAXH+14;
   var W=(maxx-minx)+16, Hh=maxy+MAXH+22;
@@ -515,7 +515,7 @@ function bakeCity(){
   ctx=keep;
   // people on the pavements, drones overhead
   var ring=[]; for(i=0;i<NX*NY;i++) if(cityRing[i]) ring.push(i);
-  for(k=0;k<100&&ring.length;k++){ var r=ring[(hash2(k,7.7)*ring.length)|0], gx=r%NX, gy=(r/NX)|0;
+  for(k=0;k<260&&ring.length;k++){ var r=ring[(hash2(k,7.7)*ring.length)|0], gx=r%NX, gy=(r/NX)|0;
     cityPeds.push({x:(gx+0.5)*TILE,y:(gy+0.5)*TILE,tx:gx,ty:gy,dx:0,dy:0,ox:(hash2(k,1)-0.5)*7,oy:(hash2(k,2)-0.5)*7,spd:5+hash2(k,3)*5,an:hash2(k,4)*6,
       c:[[196,74,62],[60,110,190],[230,190,80],[120,170,110],[150,90,170],[220,220,230],[255,47,134]][k%7],hair:k%3?[30,26,34]:[150,96,50],umb:hash2(k,5)<0.3,wait:0}); }
   cityDrones=[]; for(k=0;k<4;k++) cityDrones.push({cx:WORLD_W*(0.25+0.5*hash2(k,11)),cy:WORLD_H*(0.25+0.5*hash2(k,12)),r:60+hash2(k,13)*90,sp:(k%2?1:-1)*(0.12+hash2(k,14)*0.1),ph:hash2(k,15)*6,z:44+k*6});
@@ -576,7 +576,7 @@ function drawCityDynamics(){ var L=[], i, wx, wy, sx, sy, e, vcx=Math.round(cam.
       if(cityHidden(van.x,van.y,4)){ var a=0.5+0.4*Math.sin(performance.now()/160); ctx.strokeStyle='rgba(47,240,221,'+a.toFixed(2)+')'; ctx.lineWidth=1;     // you are behind a building: show where
         ctx.beginPath(); ctx.ellipse(Math.round(e.sx)+0.5,Math.round(e.sy)-3.5,9,5,0,0,6.3); ctx.stroke(); ctx.fillStyle='rgba(47,240,221,'+a.toFixed(2)+')'; ctx.fillRect(Math.round(e.sx)-1,Math.round(e.sy)-5,3,3); } } } }
 /* ---- two lanes and traffic lights ---- */
-var LANE=5.25, SIMT=0, TLmap=null, TLoff=null;
+var LANE=8, SIMT=0, TLmap=null, TLoff=null;
 // lights run a 14 s cycle: one street green, amber, then the cross street
 function tlState(ix,iy,axis){ var ph=(SIMT+TLoff[iy*NX+ix])%14, xs=ph<5.5?'g':(ph<7?'a':'r'), ys=ph<7?'r':(ph<12.5?'g':'a'); return axis==='x'?xs:ys; }
 // should this car wait: a red or late amber ahead, or another car queued in front of it in the same lane
@@ -1364,7 +1364,7 @@ function backToDrive(msg){
 var SAINT_GIGS=[];
 var GIG_SMALL=[['Lawson’s Grocery','loyalty DB','Lawsons_Guest'],['Parkade Lvl 2','camera logins','PKG-CAM-2'],['Bean There Café','till records','BeanThere_Free'],['QuikWash Laundry','card reader log','QuikWash'],['Vape Cathedral','customer list','VapeCathedral5G']];
 var GIG_BIG=[['Hotel Mirage','guest ledger','MirageWiFi'],['Halcyon Tower','payroll server','HALCYON-CORP'],['Meridian Data Centre','client vault','MERIDIAN-OPS'],['Civic Records Annex','archive mainframe','CIVIC-STAFF']];
-function isBigB(b){ return b.w*b.h>=1225; }
+function isBigB(b){ return b.w*b.h>=2845; }
 // keep three gigs on the board, each pinned to a real building; big buildings are on-foot jobs
 function rollGigs(){
   var guard=0;
@@ -3621,15 +3621,16 @@ function drawNpcBubbles(S,z){ var now=performance.now(), k=z<1.9?1:2, L=[], i;
 var SAVE_KEY='night-shift-save-v1', CITY_SEED=1, SAVED=null, STARTED=false, SAVE_T=0;
 function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 function seededBuild(){ var real=Math.random; Math.random=mulberry32(CITY_SEED); MAXH=30; bakeCity.grown=false; try{ buildCity(); } finally { Math.random=real; } }
-function loadSave(){ try{ var d=JSON.parse(localStorage.getItem(SAVE_KEY)); return (d&&d.v>=1&&d.v<=4&&typeof d.seed==='number'&&d.started)?d:null; }catch(e){ return null; } }
+function loadSave(){ try{ var d=JSON.parse(localStorage.getItem(SAVE_KEY)); return (d&&d.v>=1&&d.v<=5&&typeof d.seed==='number'&&d.started)?d:null; }catch(e){ return null; } }
 function saveGame(){ if(!STARTED) return; try{ var a=null, found=[], foundAt=[], i;
     if(ACTIVE&&!ACTIVE.done){ if(ACTIVE===DENTAL) a={dental:true}; else { i=buildings.indexOf(ACTIVE.b); if(i>=0) a={bi:i,kind:ACTIVE.kind,ip:ACTIVE.ip,ssid:ACTIVE.ssid,name:ACTIVE.name,payout:ACTIVE.payout,onFoot:!!ACTIVE.onFoot,site:ACTIVE.site||null,story:ACTIVE.story||null,free:!!ACTIVE.free,grab:!!ACTIVE.grab,big:!!ACTIVE.big,vault:ACTIVE.vault||0,item:ACTIVE.item||null,from:ACTIVE.from||null,quest:(ACTIVE.quest==null?null:ACTIVE.quest),woods:!!ACTIVE.woods,finding:ACTIVE.finding||null}; } }
     for(i=0;i<buildings.length;i++) if(buildings[i].found){ found.push(i); foundAt.push(buildings[i].foundAt||0); }
-    localStorage.setItem(SAVE_KEY,JSON.stringify({v:4,started:true,seed:CITY_SEED,G:{cash:G.cash,nets:G.nets,data:G.data,level:G.level,fxp:G.fxp||0,badge:G.badge||0,cell:G.cell||0,vaultUsed:G.vaultUsed||[],laySeen:G.laySeen||{},jamSeen:G.jamSeen||[],hp:(G.hp===undefined?100:G.hp),armor:vanArmor(),trace:traceLv(),up:UP(),sk:SK(),banUntil:G.banUntil||0,lenient:G.lenient||''},safe:{leads:SAFE.leads,stash:SAFE.stash,intel:SAFE.intel,sold:SAFE.sold},rad:radList(),dental:!!DENTAL.done,
+    localStorage.setItem(SAVE_KEY,JSON.stringify({v:5,started:true,seed:CITY_SEED,G:{cash:G.cash,nets:G.nets,data:G.data,level:G.level,fxp:G.fxp||0,badge:G.badge||0,cell:G.cell||0,vaultUsed:G.vaultUsed||[],laySeen:G.laySeen||{},jamSeen:G.jamSeen||[],hp:(G.hp===undefined?100:G.hp),armor:vanArmor(),trace:traceLv(),up:UP(),sk:SK(),banUntil:G.banUntil||0,lenient:G.lenient||''},safe:{leads:SAFE.leads,stash:SAFE.stash,intel:SAFE.intel,sold:SAFE.sold},rad:radList(),dental:!!DENTAL.done,
       story:{clock:STORY.clock,day:STORY.day,prog:STORY.prog,by:STORY.by,met:STORY.met,denUntil:STORY.denUntil},van:{x:van.x,y:van.y,a:van.a},active:a,found:found,foundAt:foundAt}));
   }catch(e){} }
 function autoSave(dt){ SAVE_T+=dt; if(SAVE_T>8){ SAVE_T=0; saveGame(); } }
 function applySave(d){ var i, b;
+  if(d.v<5){ d.van=null; d.found=[]; d.foundAt=[]; d.rad=[]; d.active=null; if(d.safe) d.safe.leads=[]; }      // the city was rebuilt bigger: the money and the story carry over, the map does not
   G.cash=d.G.cash; G.nets=d.G.nets; G.data=d.G.data; G.level=d.G.level; G.fxp=d.G.fxp||0; G.badge=d.G.badge||0; G.cell=d.G.cell||0; G.vaultUsed=d.G.vaultUsed||[]; G.laySeen=d.G.laySeen||{}; G.jamSeen=d.G.jamSeen||[]; G.banUntil=d.G.banUntil||0; G.hp=(d.G.hp===undefined)?100:d.G.hp; G.armor=d.G.armor||0; G.trace=d.G.trace||0; G.up=d.G.up||{}; G.sk=d.G.sk||{}; G.lenient=d.G.lenient||''; DENTAL.done=!!d.dental;
   SAFE.leads=((d.v>=2&&d.safe&&d.safe.leads)||[]).filter(function(l){ return !!buildings[l.bi]; }); SAFE.stash=(d.safe&&d.safe.stash)||[]; SAFE.intel=(d.safe&&d.safe.intel)||[]; SAFE.sold=(d.safe&&d.safe.sold)||{}; if(d.v>=2) (d.rad||[]).forEach(function(q){ if(buildings[q]) buildings[q].radGot=true; }); SAFE.leads.forEach(function(l){ buildings[l.bi].jobHost=true; });
   STORY.clock=d.story.clock; STORY.day=d.story.day; STORY.prog=d.story.prog; STORY.by=d.story.by; storyFill(); STORY.met=d.story.met||{}; STORY.denUntil=d.story.denUntil||0; STORY.lastHour=Math.floor(STORY.clock/60);
@@ -3724,20 +3725,20 @@ function roadDist(b){ var best=1e9, x0=Math.max(0,((b.x/TILE)|0)-3), x1=Math.min
 function storyLandmarks(){ var top=null, bot=null, maxS=WORLD_W+WORLD_H, i, b;
   for(i=0;i<buildings.length;i++){ b=buildings[i]; var sum=b.x+b.y, rd=roadDist(b);
     if(rd<TILE*1.75&&b.w*b.h>=544&&(!top||sum<top.x+top.y)) top=b; if(rd<TILE*1.75&&(!bot||sum>bot.x+bot.y)) bot=b;
-    if(sum-2*CITY0*TILE>(CITY1-CITY0)*TILE*2*0.72){ b.H=Math.min(b.H,5+((hash2(b.x,b.y)*6)|0)); b.slum=true; } b.H=Math.min(b.H,50); }
+    if(sum-2*CITY0*TILE>(CITY1-CITY0)*TILE*2*0.72){ b.H=Math.min(b.H,5+((hash2(b.x,b.y)*6)|0)); b.slum=true; } b.H=Math.min(b.H,72); }
   if(!top) top=buildings[0]; if(!bot||bot===top) bot=buildings[buildings.length-1];
   top.H=MAXH; top.lm='lantern'; top.sign={c:'#2ff0dd'}; top.jobHost=true; top.slum=false;
   bot.H=8; bot.lm='den'; bot.sign={c:'#ff2f86'}; bot.jobHost=true; STORY.tower=top; STORY.den=bot;
   var mid=null, md=1e9; for(i=0;i<buildings.length;i++){ b=buildings[i]; if(b===top||b===bot||b===DENTAL.b||b.slum||isBigB(b)||roadDist(b)>=TILE*1.75) continue;
-    var dd=Math.hypot(b.x+b.w/2-WORLD_W/2,b.y+b.h/2-WORLD_H/2)+(b.w*b.h<544?400:0); if(dd<md){ md=dd; mid=b; } }
+    var dd=Math.hypot(b.x+b.w/2-WORLD_W/2,b.y+b.h/2-WORLD_H/2)+(b.w*b.h<1263?400:0); if(dd<md){ md=dd; mid=b; } }
   if(mid){ mid.lm='safe'; mid.sign={c:'#3bf07a'}; mid.jobHost=true; mid.H=Math.min(mid.H,16); } STORY.safe=mid;
-  var au=null, aud=-1e9; for(i=0;i<buildings.length;i++){ b=buildings[i]; if(b.cabin||b.lm||b.slum||b===DENTAL.b||b.w*b.h<544||roadDist(b)>=TILE*1.75) continue;
+  var au=null, aud=-1e9; for(i=0;i<buildings.length;i++){ b=buildings[i]; if(b.cabin||b.lm||b.slum||b===DENTAL.b||b.w*b.h<1263||roadDist(b)>=TILE*1.75) continue;
     var aus=(b.x-b.y)-Math.abs(b.x+b.y-(CITY0+CITY1)*TILE)*0.6; if(aus>aud){ aud=aus; au=b; } }
   STORY.august=au; if(au){ au.lm='august'; au.sign={c:'#96c8ff'}; au.jobHost=true; au.H=Math.round(MAXH*0.62); au.ssid='Audit In Progress'; }
   var ga=null, gad=1e9; for(i=0;i<buildings.length;i++){ b=buildings[i]; if(b.cabin||b.lm||b.slum||b===DENTAL.b||isBigB(b)||roadDist(b)>=TILE*1.75) continue;       // the repair shop: west side, on a road
     var gas=(b.x-b.y)+Math.abs(b.x+b.y-(CITY0+CITY1)*TILE)*0.6+Math.abs((b.x-b.y)+(CITY1-CITY0)*TILE*0.55)*0.5; if(gas<gad){ gad=gas; ga=b; } }
   STORY.garage=ga; if(ga){ ga.lm='garage'; ga.sign={c:'#ff7a3c'}; ga.jobHost=true; ga.H=Math.min(ga.H,9); ga.ssid='Bodge_and_Sons'; }
-  var dt=null, dtd=-1; for(i=0;i<buildings.length;i++){ b=buildings[i]; if(b.cabin||b.lm||b===DENTAL.b||b.w*b.h<544||roadDist(b)>=TILE*1.75) continue;
+  var dt=null, dtd=-1; for(i=0;i<buildings.length;i++){ b=buildings[i]; if(b.cabin||b.lm||b===DENTAL.b||b.w*b.h<1263||roadDist(b)>=TILE*1.75) continue;
     if(b.x+b.y-2*CITY0*TILE>(CITY1-CITY0)*TILE*2*0.36) continue; var dtt=Math.hypot(b.x-top.x,b.y-top.y); if(dtt>dtd){ dtd=dtt; dt=b; } }
   STORY.dot=dt; if(dt){ dt.lm='dot'; dt.sign={c:'#ffc233'}; dt.jobHost=true; dt.slum=false; dt.H=Math.round(MAXH*0.78); dt.ssid='Lantern Dispatch'; }
   var wk=null, wd=-1; for(i=0;i<buildings.length;i++){ b=buildings[i]; if(b.cabin||b.lm||b===DENTAL.b||isBigB(b)||roadDist(b)>=TILE*1.75) continue;
